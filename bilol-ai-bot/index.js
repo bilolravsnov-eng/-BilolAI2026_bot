@@ -6,28 +6,17 @@ const { readFile, writeFile, rename, rm } = require('node:fs/promises');
 const { StringDecoder } = require('node:string_decoder');
 const { setTimeout: delay } = require('node:timers/promises');
 const { parseEnv } = require('node:util');
+const { readHostingConfig, createCloudStore, requestGroq, startWebhook } = require('./hosting');
 
 const envPath = join(__dirname, '.env');
 const contactsPath = join(__dirname, '.env.telegram-approved.json');
 const historyPath = join(__dirname, '.env.telegram-history.json');
+const usernamesPath = join(__dirname, '.env.telegram-usernames');
 const tokenPattern = /^[0-9]+:[A-Za-z0-9_-]+$/;
 const botUsername = 'BilolAI2026_bot';
 const ollamaUrl = 'http://localhost:11434';
 const ollamaModel = 'qwen2.5:3b';
-const approvedUsernames = new Set([
-  'khodjaevvvv',
-  'm_mirkamolovv',
-  'mirodilovv_bekzod',
-  'sinerrgg',
-  'gatdke',
-  'jeazerorg',
-  'asadullaev_i88',
-  'asadullaev_i8',
-  'afaee04',
-  'mnadirjanova',
-  'wxwucn',
-  'farxodjonovna15',
-]);
+const usernamePattern = /^[a-z0-9_]{5,32}$/;
 const historyLimit = 12;
 const clarification = 'Xabaringizni tushunmadim. Boshqacharoq qilib yozib bera olasizmi?';
 const smartReplies = [
@@ -299,29 +288,27 @@ async function configureOwner() {
       return false;
     }
     try {
-      await saveEnvSetting('TELEGRAM_OWNER_ID', id);
+      await saveEnvSetting('OWNER_ID', id, ['TELEGRAM_OWNER_ID']);
     } catch {
       console.error('Telegram egasining ID’sini .env fayliga saqlab bo‘lmadi.');
       return false;
     }
-    console.log('TELEGRAM_OWNER_ID .env fayliga saqlandi.');
+    console.log('OWNER_ID .env fayliga saqlandi.');
     return true;
   }
 }
 
-async function readContacts() {
-  const contents = await readOptionalFile(contactsPath);
+function parseContacts(contents) {
   const { bindings, blocked } = contents === '' ? { bindings: [], blocked: [] } : JSON.parse(contents);
   if (!Array.isArray(bindings) || !Array.isArray(blocked) || !blocked.every(isTelegramId) ||
       !bindings.every((entry) => Array.isArray(entry) && entry.length === 2 &&
-        approvedUsernames.has(entry[0]) && isTelegramId(entry[1]))) {
+        typeof entry[0] === 'string' && usernamePattern.test(entry[0]) && isTelegramId(entry[1]))) {
     throw new Error('Telegram ID ro‘yxati yaroqsiz');
   }
   return { bindings: new Map(bindings), blocked: new Set(blocked) };
 }
 
-async function readHistory() {
-  const contents = await readOptionalFile(historyPath);
+function parseHistory(contents) {
   const histories = contents === '' ? [] : JSON.parse(contents);
   if (!Array.isArray(histories) || !histories.every((entry) => Array.isArray(entry) && entry.length === 2 &&
     isTelegramId(entry[0]) && Array.isArray(entry[1]) && entry[1].every((message) =>
@@ -329,6 +316,15 @@ async function readHistory() {
     throw new Error('Telegram suhbat tarixi yaroqsiz');
   }
   return new Map(histories.map(([id, messages]) => [id, messages.slice(-historyLimit)]));
+}
+
+async function readApprovedUsernames(env, webhook) {
+  const raw = env.APPROVED_TELEGRAM_USERNAMES?.trim() || (webhook ? '' : await readOptionalFile(usernamesPath));
+  const usernames = raw.split(/[\s,]+/u).filter(Boolean).map((name) => name.replace(/^@/, '').toLowerCase());
+  if ((webhook && !usernames.length) || usernames.some((name) => !usernamePattern.test(name))) {
+    throw new Error('APPROVED_TELEGRAM_USERNAMES qiymatiga ruxsat etilgan username’larni vergul bilan yozing.');
+  }
+  return new Set(usernames);
 }
 
 async function main() {
@@ -342,29 +338,53 @@ async function main() {
     return;
   }
 
-  console.log(`Bilol AI · Ollama ${ollamaModel} · ${ollamaUrl}`);
-  const ownerId = fileEnv.TELEGRAM_OWNER_ID?.trim() || process.env.TELEGRAM_OWNER_ID?.trim();
+  const env = { ...fileEnv, ...process.env };
+  const ownerId = env.OWNER_ID?.trim() || fileEnv.TELEGRAM_OWNER_ID?.trim() || process.env.TELEGRAM_OWNER_ID?.trim();
   if (!isTelegramId(ownerId)) {
-    console.error('TELEGRAM_OWNER_ID sozlanmagan yoki noto‘g‘ri. npm run setup:owner komandasini bajaring.');
+    console.error('OWNER_ID yoki TELEGRAM_OWNER_ID sozlanmagan yoki noto‘g‘ri.');
     process.exitCode = 1;
     return;
   }
+
+  let hosting;
+  let approvedUsernames;
+  try {
+    hosting = readHostingConfig(env);
+    approvedUsernames = await readApprovedUsernames(env, hosting.mode === 'webhook');
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+    return;
+  }
+  const webhook = hosting.mode === 'webhook';
+  console.log(hosting.apiKey ? 'Bilol AI · Groq cloud AI' : `Bilol AI · Ollama ${ollamaModel} · ${ollamaUrl}`);
+  const telegram = await configureTelegram(fileEnv, { allowPrompt: !webhook });
+  if (!telegram) {
+    process.exitCode = 1;
+    return;
+  }
+  const store = webhook ? createCloudStore(hosting, telegram.botInfo.id) : null;
   let contacts;
   let history;
   try {
-    contacts = await readContacts();
-    history = await readHistory();
+    if (store) {
+      let rawContacts = await store.read('contacts');
+      if (!rawContacts && env.TELEGRAM_CONTACTS_JSON) {
+        parseContacts(env.TELEGRAM_CONTACTS_JSON);
+        await store.write('contacts', env.TELEGRAM_CONTACTS_JSON);
+        rawContacts = env.TELEGRAM_CONTACTS_JSON;
+      }
+      contacts = parseContacts(rawContacts);
+      history = parseHistory(await store.read('history'));
+    } else {
+      contacts = parseContacts(await readOptionalFile(contactsPath));
+      history = parseHistory(await readOptionalFile(historyPath));
+    }
   } catch {
     console.error('Tasdiqlangan Telegram ID ro‘yxati yoki suhbat tarixini o‘qib bo‘lmadi.');
     process.exitCode = 1;
     return;
   }
-  const telegram = await configureTelegram(fileEnv);
-  if (!telegram) {
-    process.exitCode = 1;
-    return;
-  }
-
   const { Telegraf } = require('telegraf');
   const { message } = require('telegraf/filters');
   const bot = new Telegraf(telegram.token);
@@ -377,10 +397,12 @@ async function main() {
     const change = pendingContactChange.then(async () => {
       const next = { bindings: new Map(contacts.bindings), blocked: new Set(contacts.blocked) };
       if (!edit(next)) return;
-      await writePrivateFile(contactsPath, JSON.stringify({
+      const contents = JSON.stringify({
         bindings: [...next.bindings],
         blocked: [...next.blocked],
-      }, null, 2) + '\n');
+      }, null, 2) + '\n';
+      if (store) await store.write('contacts', contents);
+      else await writePrivateFile(contactsPath, contents);
       contacts = next;
     });
     pendingContactChange = change.catch(() => {});
@@ -449,7 +471,9 @@ async function main() {
     const write = pendingHistoryWrite.then(async () => {
       const next = new Map(history);
       next.set(id, messages.slice(-historyLimit));
-      await writePrivateFile(historyPath, JSON.stringify([...next]) + '\n');
+      const contents = JSON.stringify([...next]) + '\n';
+      if (store) await store.write('history', contents);
+      else await writePrivateFile(historyPath, contents);
       history = next;
     });
     pendingHistoryWrite = write.catch(() => {});
@@ -485,24 +509,29 @@ async function main() {
       let answer = getSmartReply(input);
       if (!answer) {
         try {
-          const response = await fetch(`${ollamaUrl}/api/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model: ollamaModel,
-              stream: false,
-              messages: [{ role: 'system', content: assistantInstructions }, ...messages],
-              options: { temperature: 0.2, num_predict: 240 },
-            }),
-            redirect: 'error',
-            signal: AbortSignal.timeout(75_000),
-          });
-          if (!response.ok) throw new Error('Ollama so‘rovi bajarilmadi');
-          const data = await response.json();
-          const content = data?.message?.content;
+          const chat = [{ role: 'system', content: assistantInstructions }, ...messages];
+          let content;
+          if (hosting.apiKey) {
+            content = await requestGroq(hosting, chat);
+          } else {
+            const response = await fetch(`${ollamaUrl}/api/chat`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: ollamaModel,
+                stream: false,
+                messages: chat,
+                options: { temperature: 0.2, num_predict: 240 },
+              }),
+              redirect: 'error',
+              signal: AbortSignal.timeout(75_000),
+            });
+            if (!response.ok) throw new Error('Ollama so‘rovi bajarilmadi');
+            content = (await response.json())?.message?.content;
+          }
           answer = (typeof content === 'string' && content.trim()) || clarification;
         } catch {
-          console.error('Ollama so‘rovi bajarilmadi. Ollama ishlayotganini va model yuklanganini tekshiring.');
+          console.error('AI xizmatiga so‘rov bajarilmadi.');
           if (isApproved(ctx.from)) await ctx.reply('Hozir javob bera olmadim. Birozdan keyin yana yozib ko‘ring.');
           return;
         }
@@ -528,6 +557,11 @@ async function main() {
   bot.catch(() => {
     console.error('Telegram xabariga ishlov berishda xatolik yuz berdi.');
   });
+
+  if (webhook) {
+    await startWebhook(bot, hosting);
+    return;
+  }
 
   const callApi = bot.telegram.callApi;
   let pollingStarted = false;
