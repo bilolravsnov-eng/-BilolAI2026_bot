@@ -9,43 +9,15 @@ const { parseEnv } = require('node:util');
 const { readHostingConfig, createCloudStore, requestGroq, startWebhook } = require('./hosting');
 
 const envPath = join(__dirname, '.env');
-const contactsPath = join(__dirname, '.env.telegram-approved.json');
 const historyPath = join(__dirname, '.env.telegram-history.json');
-const usernamesPath = join(__dirname, '.env.telegram-usernames');
 const tokenPattern = /^[0-9]+:[A-Za-z0-9_-]+$/;
 const botUsername = 'BilolAI2026_bot';
 const ollamaUrl = 'http://localhost:11434';
 const ollamaModel = 'qwen2.5:3b';
-const usernamePattern = /^[a-z0-9_]{5,32}$/;
 const historyLimit = 12;
-const clarification = 'Xabaringizni tushunmadim. Boshqacharoq qilib yozib bera olasizmi?';
-const smartReplies = [
-  [/^(?:salom|salam|slom|salomlar|салом)$/, 'Salom, qalaysan?'],
-  [/^(?:(?:assalomu|asalomu|assalom|asalom|salom) ?(?:alaykum|aleykum|alekum|aleykom)|ассалому алайкум)$/, 'Va alaykum assalom!'],
-  [/^(?:qalaysan|qalesan|qaleysan|qalasan|qalesiz|qalaysiz|qalay san|қалайсан|қалесан)$/, 'Yaxshi, rahmat. O‘zingchi?'],
-  [/^(?:nima|nma|nim|nme) ?(?:qilyapsan|qilayapsan|qilyabsan|qilyapsiz|qilasan|qilvossan|qilvosan|qivossan|qivosan|qivotsan|qivossiz|qivosiz|qvossan|qvosan)$/, 'Xabarlarga javob beryapman. O‘zingchi?'],
-  [/^(?:(?:nima|nma|nim|nme) ?gap|nima gaplar|нима гап)$/, 'Tinchlik, o‘zingda nima gap?'],
-  [/^(?:yaxshi|yahshi|yaxwi|yashi) ?(?:misan|msan|misiz|misen)$/, 'Yaxshi, rahmat.'],
-  [/^(?:(?:katta )?(?:rahmat|raxmat|rahmad|raxmad|rakhmat)|(?:rahmat|raxmat) katta|раҳмат|рахмат)$/, 'Arzimaydi.'],
-  [/^(?:xayr|hayr|xayir|hayir|xayr yaxshi qol|хайр)$/, 'Xayr, yaxshi qol!'],
-  [/^(?:(?:sen|san|siz) ?(?:kimsan|kim san|kimsiz|kim)|kimsan|kimsiz|сен кимсан)$/, 'Men Bilol AI yordamchisiman.'],
-];
-const assistantInstructions = [
-  'Sen Bilol AI nomli sun’iy intellekt yordamchisisan. O‘zingni Bilol yoki boshqa odam deb ko‘rsatma.',
-  'Kimligingni so‘rashsa, Bilol AI yordamchisi ekaningni ochiq ayt.',
-  'Oddiy, tabiiy va samimiy o‘zbek tilida javob ber. O‘zbekcha va ruscha yozilgan xabarlarni tushunishga harakat qil.',
-  `Imlo xatolari yoki og‘zaki yozuv bo‘lsa, ma’noni suhbatdan anglashga harakat qil. Xabarni tushunmasang yoki ma’no noaniq bo‘lsa, taxminiy javob o‘ylab topma. Faqat shunday yoz: ${clarification}`,
-  'Suhbat tarixidan foydalanib mavzuga mos javob ber. Javobni odatda bir necha qisqa gap bilan chekla.',
-].join(' ');
+const {localChat, respond, memoryKey} = require('./conversation');
 
-function getSmartReply(input) {
-  const text = input.normalize('NFKC').toLowerCase()
-    .replace(/['‘’ʻʼ`]/gu, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .replace(/(\p{L})\1{2,}/gu, '$1')
-    .trim();
-  return text ? smartReplies.find(([pattern]) => pattern.test(text))?.[1] : clarification;
-}
+const {withTyping} = require('./typing');
 
 async function readOptionalFile(path) {
   try {
@@ -298,33 +270,14 @@ async function configureOwner() {
   }
 }
 
-function parseContacts(contents) {
-  const { bindings, blocked } = contents === '' ? { bindings: [], blocked: [] } : JSON.parse(contents);
-  if (!Array.isArray(bindings) || !Array.isArray(blocked) || !blocked.every(isTelegramId) ||
-      !bindings.every((entry) => Array.isArray(entry) && entry.length === 2 &&
-        typeof entry[0] === 'string' && usernamePattern.test(entry[0]) && isTelegramId(entry[1]))) {
-    throw new Error('Telegram ID ro‘yxati yaroqsiz');
-  }
-  return { bindings: new Map(bindings), blocked: new Set(blocked) };
-}
-
 function parseHistory(contents) {
   const histories = contents === '' ? [] : JSON.parse(contents);
   if (!Array.isArray(histories) || !histories.every((entry) => Array.isArray(entry) && entry.length === 2 &&
-    isTelegramId(entry[0]) && Array.isArray(entry[1]) && entry[1].every((message) =>
+    (isTelegramId(entry[0]) || /^business:[a-f0-9]{64}$/.test(entry[0])) && Array.isArray(entry[1]) && entry[1].every((message) =>
       ['user', 'assistant'].includes(message?.role) && typeof message.content === 'string'))) {
     throw new Error('Telegram suhbat tarixi yaroqsiz');
   }
   return new Map(histories.map(([id, messages]) => [id, messages.slice(-historyLimit)]));
-}
-
-async function readApprovedUsernames(env, webhook) {
-  const raw = env.APPROVED_TELEGRAM_USERNAMES?.trim() || (webhook ? '' : await readOptionalFile(usernamesPath));
-  const usernames = raw.split(/[\s,]+/u).filter(Boolean).map((name) => name.replace(/^@/, '').toLowerCase());
-  if ((webhook && !usernames.length) || usernames.some((name) => !usernamePattern.test(name))) {
-    throw new Error('APPROVED_TELEGRAM_USERNAMES qiymatiga ruxsat etilgan username’larni vergul bilan yozing.');
-  }
-  return new Set(usernames);
 }
 
 async function main() {
@@ -340,17 +293,9 @@ async function main() {
 
   const env = { ...fileEnv, ...process.env };
   const ownerId = env.OWNER_ID?.trim() || fileEnv.TELEGRAM_OWNER_ID?.trim() || process.env.TELEGRAM_OWNER_ID?.trim();
-  if (!isTelegramId(ownerId)) {
-    console.error('OWNER_ID yoki TELEGRAM_OWNER_ID sozlanmagan yoki noto‘g‘ri.');
-    process.exitCode = 1;
-    return;
-  }
-
   let hosting;
-  let approvedUsernames;
   try {
     hosting = readHostingConfig(env);
-    approvedUsernames = await readApprovedUsernames(env, hosting.mode === 'webhook');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
@@ -364,17 +309,9 @@ async function main() {
     return;
   }
   const store = webhook ? createCloudStore(hosting, telegram.botInfo.id) : null;
-  let contacts;
   let history;
   try {
     if (store) {
-      let rawContacts = await store.read('contacts');
-      if (!rawContacts && env.TELEGRAM_CONTACTS_JSON) {
-        parseContacts(env.TELEGRAM_CONTACTS_JSON);
-        await store.write('contacts', env.TELEGRAM_CONTACTS_JSON);
-        rawContacts = env.TELEGRAM_CONTACTS_JSON;
-      }
-      contacts = parseContacts(rawContacts);
       let rawHistory = await store.read('history');
       if (!rawHistory && env.TELEGRAM_HISTORY_JSON) {
         parseHistory(env.TELEGRAM_HISTORY_JSON);
@@ -383,11 +320,10 @@ async function main() {
       }
       history = parseHistory(rawHistory);
     } else {
-      contacts = parseContacts(await readOptionalFile(contactsPath));
       history = parseHistory(await readOptionalFile(historyPath));
     }
   } catch {
-    console.error('Tasdiqlangan Telegram ID ro‘yxati yoki suhbat tarixini o‘qib bo‘lmadi.');
+    console.error('Suhbat tarixini o‘qib bo‘lmadi.');
     process.exitCode = 1;
     return;
   }
@@ -395,82 +331,37 @@ async function main() {
   const { message } = require('telegraf/filters');
   const bot = new Telegraf(telegram.token);
   bot.botInfo = telegram.botInfo;
-  const activeChats = new Set();
-  let pendingContactChange = Promise.resolve();
+  // Business messages arrive as a separate update type, not as ordinary bot chats.
+  const acceptsBusiness = require('./business').businessFilter(
+    env.BUSINESS_USERNAMES || await readOptionalFile(join(__dirname, '.env.telegram-usernames'))
+  );
+  const handleUpdate = bot.handleUpdate.bind(bot);
+  bot.handleUpdate = async (update, ...args) => {
+    const incoming = update.business_message;
+    if (!incoming) return handleUpdate(update, ...args);
+    if (!await acceptsBusiness(incoming, id =>
+      bot.telegram.callApi('getBusinessConnection', {business_connection_id:id}))) return;
+    const { business_message, ...rest } = update;
+    return handleUpdate({ ...rest, message: business_message }, ...args);
+  };
+  bot.use((ctx, next) => {
+    const connectionId = ctx.message?.business_connection_id;
+    if (connectionId) {
+      const reply = ctx.reply.bind(ctx);
+      ctx.reply = (text, extra = {}) => reply(text, { ...extra, business_connection_id: connectionId });
+    }
+    return next();
+  });
+  const chatQueues = new Map();
   let pendingHistoryWrite = Promise.resolve();
 
-  function updateContacts(edit) {
-    const change = pendingContactChange.then(async () => {
-      const next = { bindings: new Map(contacts.bindings), blocked: new Set(contacts.blocked) };
-      if (!edit(next)) return;
-      const contents = JSON.stringify({
-        bindings: [...next.bindings],
-        blocked: [...next.blocked],
-      }, null, 2) + '\n';
-      if (store) await store.write('contacts', contents);
-      else await writePrivateFile(contactsPath, contents);
-      contacts = next;
-    });
-    pendingContactChange = change.catch(() => {});
-    return change;
+  function isHuman(from) {
+    return from?.is_bot === false;
   }
 
-  function isApproved(from) {
-    const id = String(from?.id);
-    const username = from?.username?.toLowerCase();
-    return id === ownerId || (approvedUsernames.has(username) &&
-      contacts.bindings.get(username) === id && !contacts.blocked.has(id));
-  }
-
-  bot.use(async (ctx, next) => {
-    if (ctx.chat?.type !== 'private' || ctx.from?.is_bot !== false) return;
-    if (isApproved(ctx.from)) return next();
-
-    const username = ctx.from.username?.toLowerCase();
-    const id = String(ctx.from.id);
-    if (!approvedUsernames.has(username) || !isTelegramId(id)) return;
-    if (contacts.bindings.has(username) || contacts.blocked.has(id)) return;
-    await updateContacts((state) => {
-      if (state.bindings.has(username) || state.blocked.has(id)) return false;
-      state.bindings.set(username, id);
-      return true;
-    });
-    if (isApproved(ctx.from)) return next();
-  });
-
-  async function changeContact(ctx, allow) {
-    if (String(ctx.from.id) !== ownerId) return;
-    const id = ctx.payload.trim();
-    if (!isTelegramId(id) || id === ownerId) {
-      await ctx.reply(`Boshqa odamning raqamli Telegram ID’sini kiriting. Masalan, /${allow ? 'allow' : 'deny'} 123456789`);
-      return;
-    }
-
-    try {
-      await updateContacts(({ blocked }) => {
-        if (allow) return blocked.delete(id);
-        if (blocked.has(id)) return false;
-        blocked.add(id);
-        return true;
-      });
-    } catch {
-      await ctx.reply('Ro‘yxatni saqlab bo‘lmadi.');
-      return;
-    }
-    await ctx.reply(allow ? 'ID bo‘yicha taqiq olib tashlandi. Kirish uchun username tasdiqlangan bo‘lishi kerak.' : 'Bu Telegram ID uchun ruxsat bekor qilindi.');
-  }
-
-  bot.command('allow', (ctx) => changeContact(ctx, true));
-  bot.command('deny', (ctx) => changeContact(ctx, false));
-  bot.command('known', async (ctx) => {
-    if (String(ctx.from.id) !== ownerId) return;
-    await pendingContactChange;
-    const lines = [...approvedUsernames].map((username) => {
-      const id = contacts.bindings.get(username);
-      if (!id) return `@${username} — hali bog‘lanmagan`;
-      return `@${username} — ${id}${contacts.blocked.has(id) ? ' (ruxsat bekor qilingan)' : ''}`;
-    });
-    return ctx.reply(lines.join('\n'));
+  bot.use((ctx, next) => {
+    if (ctx.chat?.type !== "private" || !isHuman(ctx.from)) return;
+    return next();
   });
 
   async function remember(id, messages) {
@@ -490,73 +381,72 @@ async function main() {
     }
   }
 
-  bot.start(async (ctx) => {
-    await ctx.reply('Salom! Men Bilol AI, sun’iy intellekt yordamchisiman. Savolingizni matn shaklida yuboring.');
-    console.log('Telegram /start komandasiga javob yuborildi.');
-  });
-  bot.help(async (ctx) => {
-    const ownerHelp = String(ctx.from.id) === ownerId ? '\n/allow ID — taqiqni olib tashlash\n/deny ID — ruxsatni bekor qilish\n/known — ro‘yxatni ko‘rish' : '';
-    await ctx.reply('AI javobini olish uchun menga shaxsiy chatda savol yozing.' + ownerHelp);
-    console.log('Telegram /help komandasiga javob yuborildi.');
-  });
+  const path = join(__dirname, '.env.planner.json');
+  const planners = await require('./planners').createPlanners(
+    JSON.parse((store ? await store.read('planner') : await readOptionalFile(path)) || 'null'),
+    data => store ? store.write('planner', JSON.stringify(data)) : writePrivateFile(path, JSON.stringify(data)),
+    (id, text) => bot.telegram.sendMessage(id, text),
+    ownerId
+  );
+  let checking = false;
+  async function checkReminders() {
+    if (checking) return;
+    checking = true;
+    try { await planners.tick(); }
+    catch { console.warn('Eslatmani yuborib bo‘lmadi.'); }
+    finally { checking = false; }
+  }
+  setInterval(checkReminders, 10000).unref();
+  void checkReminders();
+
   bot.on(message('text'), async (ctx) => {
     const input = ctx.message.text.trim();
-    if (!input || input.startsWith('/')) return;
+    if (!input) return;
     const senderId = String(ctx.from.id);
-    const chatId = ctx.chat.id;
-    if (activeChats.has(chatId)) {
-      await ctx.reply('Oldingi savolingizga javob tayyorlanmoqda.');
-      return;
-    }
-
-    activeChats.add(chatId);
-    try {
-      const messages = [...(history.get(senderId) ?? []), { role: 'user', content: input }];
-      let answer = getSmartReply(input);
-      if (!answer) {
-        try {
-          const chat = [{ role: 'system', content: assistantInstructions }, ...messages];
-          let content;
-          if (hosting.apiKey) {
-            content = await requestGroq(hosting, chat);
-          } else {
-            const response = await fetch(`${ollamaUrl}/api/chat`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: ollamaModel,
-                stream: false,
-                messages: chat,
-                options: { temperature: 0.2, num_predict: 240 },
-              }),
-              redirect: 'error',
-              signal: AbortSignal.timeout(75_000),
-            });
-            if (!response.ok) throw new Error('Ollama so‘rovi bajarilmadi');
-            content = (await response.json())?.message?.content;
-          }
-          answer = (typeof content === 'string' && content.trim()) || clarification;
-        } catch {
-          console.error('AI xizmatiga so‘rov bajarilmadi.');
-          if (isApproved(ctx.from)) await ctx.reply('Hozir javob bera olmadim. Birozdan keyin yana yozib ko‘ring.');
+    const connectionId = ctx.message.business_connection_id;
+    const historyKey = memoryKey(senderId,connectionId);
+    const previous = chatQueues.get(historyKey) ?? Promise.resolve();
+    const current = previous.catch(() => {}).then(() => withTyping(ctx, async send => {
+      const messages = [...(history.get(historyKey) ?? []), { role: 'user', content: input }];
+      let answer;
+      try {
+        const personal = String(ctx.chat.id) === senderId && !ctx.message.business_connection_id;
+        const skill = personal ? await (await planners.get(senderId)).handle(input) : null;
+        if (skill?.reply) {
+          for (let i = 0; i < skill.reply.length; i += 4000) await send(skill.reply.slice(i, i+4000));
           return;
         }
+        answer = await respond({
+          messages, prompt: skill?.prompt,
+          generate: chat => hosting.apiKey ? requestGroq(hosting,chat) : localChat(chat,ollamaModel)
+        });
+      } catch {
+        console.error('AI xizmatiga so‘rov bajarilmadi.');
+        if (isHuman(ctx.from)) await send('Hozir javob bera olmadim. Birozdan keyin yana yozib ko‘ring.');
+        return;
       }
 
       const fullAnswer = answer;
       while (answer.length > 4000) {
-        if (!isApproved(ctx.from)) return;
+        if (!isHuman(ctx.from)) return;
         let end = 4000;
         if (/^[\uDC00-\uDFFF]$/u.test(answer[end])) end -= 1;
-        await ctx.reply(answer.slice(0, end));
+        await send(answer.slice(0, end));
         answer = answer.slice(end);
       }
-      if (!isApproved(ctx.from)) return;
-      await ctx.reply(answer);
-      await remember(senderId, [...messages, { role: 'assistant', content: fullAnswer }]);
+      if (!isHuman(ctx.from)) return;
+      await send(answer);
+      return [...messages, { role: 'assistant', content: fullAnswer }];
+    })).then(async messages => {
+      if (!messages) return;
+      await remember(historyKey, messages);
       console.log('Telegram chatiga javob yuborildi.');
+    });
+    chatQueues.set(historyKey, current);
+    try {
+      await current;
     } finally {
-      activeChats.delete(chatId);
+      if (chatQueues.get(historyKey) === current) chatQueues.delete(historyKey);
     }
   });
 
@@ -590,7 +480,7 @@ async function main() {
   process.once('SIGINT', stopOnInterrupt);
   process.once('SIGTERM', stopOnTerminate);
   try {
-    await bot.launch({ allowedUpdates: ['message'] });
+    await bot.launch({ allowedUpdates: ['message', 'business_message'] });
   } finally {
     process.off('SIGINT', stopOnInterrupt);
     process.off('SIGTERM', stopOnTerminate);

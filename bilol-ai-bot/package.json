@@ -8,7 +8,7 @@
     "start": "node index.js",
     "setup:token": "node index.js --setup-token",
     "setup:owner": "node index.js --setup-owner",
-    "test": "node --check index.js"
+    "test": "node --check index.js && node --test assistant.test.js conversation.test.js typing.test.js"
   },
   "engines": {
     "node": ">=22"
@@ -18,7 +18,11 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^18.0.10",
-    "telegraf": "^4.16.3"
+    "ipaddr.js": "^2.5.0",
+    "playwright": "^1.66.0",
+    "telegraf": "^4.16.3",
+    "zod": "^4.6.7"
   }
 }

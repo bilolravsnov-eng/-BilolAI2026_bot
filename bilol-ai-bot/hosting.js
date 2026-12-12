@@ -164,7 +164,7 @@ async function startWebhook(bot, config) {
   try {
     await bot.telegram.setWebhook(config.webhookUrl, {
       secret_token: config.secret,
-      allowed_updates: ['message'],
+      allowed_updates: ['message', 'business_message'],
     });
   } catch (error) {
     close();
