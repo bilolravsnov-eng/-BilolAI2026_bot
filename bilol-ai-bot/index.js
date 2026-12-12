@@ -375,7 +375,13 @@ async function main() {
         rawContacts = env.TELEGRAM_CONTACTS_JSON;
       }
       contacts = parseContacts(rawContacts);
-      history = parseHistory(await store.read('history'));
+      let rawHistory = await store.read('history');
+      if (!rawHistory && env.TELEGRAM_HISTORY_JSON) {
+        parseHistory(env.TELEGRAM_HISTORY_JSON);
+        await store.write('history', env.TELEGRAM_HISTORY_JSON);
+        rawHistory = env.TELEGRAM_HISTORY_JSON;
+      }
+      history = parseHistory(rawHistory);
     } else {
       contacts = parseContacts(await readOptionalFile(contactsPath));
       history = parseHistory(await readOptionalFile(historyPath));

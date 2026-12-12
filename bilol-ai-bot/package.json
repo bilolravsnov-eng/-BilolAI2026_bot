@@ -1,7 +1,7 @@
 {
   "name": "bilol-ai-bot",
   "version": "1.0.0",
-  "description": "Ollama bilan ishlaydigan yopiq Telegram bot",
+  "description": "Groq va Redis bilan ishlaydigan yopiq Telegram bot",
   "private": true,
   "main": "index.js",
   "scripts": {
