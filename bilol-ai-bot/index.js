@@ -12,10 +12,9 @@ const envPath = join(__dirname, '.env');
 const historyPath = join(__dirname, '.env.telegram-history.json');
 const tokenPattern = /^[0-9]+:[A-Za-z0-9_-]+$/;
 const botUsername = 'BilolAI2026_bot';
-const ollamaUrl = 'http://localhost:11434';
-const ollamaModel = 'qwen2.5:3b';
+const {ollamaUrl, ollamaModel, localChat, checkOllama} = require('./ollama');
 const historyLimit = 12;
-const {localChat, respond, memoryKey} = require('./conversation');
+const {respond, memoryKey} = require('./conversation');
 
 const {withTyping} = require('./typing');
 
@@ -302,6 +301,14 @@ async function main() {
     return;
   }
   const webhook = hosting.mode === 'webhook';
+  if (!hosting.apiKey) {
+    try {
+      await checkOllama();
+      console.log('Ollama API ulandi. Mahalliy model mavjud.');
+    } catch {
+      console.warn('Ollama yoki model topilmadi. Oddiy suhbatlar ishlashda davom etadi.');
+    }
+  }
   console.log(hosting.apiKey ? 'Bilol AI · Groq cloud AI' : `Bilol AI · Ollama ${ollamaModel} · ${ollamaUrl}`);
   const telegram = await configureTelegram(fileEnv, { allowPrompt: !webhook });
   if (!telegram) {
@@ -488,6 +495,9 @@ async function main() {
 }
 
 main().catch((error) => {
+  const location = error.stack?.match(/index\.js:\d+:\d+/)?.[0];
+  const reason = error.cause?.code || error.code || error.name;
+  console.error("Ishga tushirish xatosi", location, /^[A-Za-z_0-9]{1,30}$/.test(reason) ? reason : "unknown");
   const code = error.response?.error_code;
   if (code === 401) {
     console.error('Telegram 401 (Unauthorized) qaytardi. BotFather bergan amaldagi tokenni tekshiring.');

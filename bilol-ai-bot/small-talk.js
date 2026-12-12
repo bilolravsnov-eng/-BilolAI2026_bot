@@ -10,13 +10,13 @@ function add(variants, reply) {
 }
 add('salom|salam|salomlar|slm|salom bot|salom bilol|salom bilol ai|salom do‘stim|салом','Salom! Nima qilyapsiz?');
 add('salom aleykum|assalomu alaykum|assalom alaykum|assalomu alaykum va rahmatulloh|asalomu alaykum|assalomu aleykum|ассалому алайкум','Va alaykum assalom! Yaxshimisiz?');
-add('nima gap|nma gap|nmagap|nima gaplar|nma gapla|nima gap o‘zi|нима гап','Tinchlik. O‘zingizda nima gap?');
+add('nima gap|nma gap|nmagap|nima gaplar|nma gapla|nima gap o‘zi|нима гап','Tinchlik, sizda nima gap?');
 add('nima qilyapsan|nma qilyapsan|nma qvosan|nima qvosan|nma qvossan|nima qivossan|nima qilyabsan|nima qilyapsan o‘zi|nima bilan bandsan|nima qilyapsan hozir|нима қиляпсан','Xabarlarga javob beryapman. O‘zingiz-chi?');
 add('nima qilyapsiz|nma qvosiz|nima qivosiz|nma qivosiz|nima qvosiz|nma qivossiz|nima qivossiz|nima qilyapsiz hozir|nma qilyapsiz|nima qilyapsizlar|нима қиляпсиз|nima bilan bandsiz','Xabarlarga javob beryapman. O‘zingiz-chi?');
-add('qalesan|qalaysan|qalay san|qale san|yaxshimisan|yaxshimisan o‘zing|yaxshimisan bot|ishlaring qalay|kayfiyating qalay|qandaysan|қалайсан|яхшимисан','Yaxshi, rahmat! O‘zingiz-chi?');
+add('qalesan|qalaysan|qalay san|qale san|yaxshimisan|yaxshimisan o‘zing|yaxshimisan bot|ishlaring qalay|kayfiyating qalay|qandaysan|қалайсан|яхшимисан','Yaxshi, rahmat. O‘zingiz-chi?');
 add('salom qalesan|salom qalaysan|salom yaxshimisan','Salom! Yaxshiman, rahmat. O‘zingiz-chi?');
-add('qalesiz|qalaysiz|qale siz|қалейсиз|ishlaringiz qalay|qandaysiz','Yaxshi, rahmat! O‘zingiz-chi?');
-add('rahmat|raxmat|rakhmat|katta rahmat|katta raxmat|rahmat katta|raxmat kattakon|rahmat senga|senga rahmat|rahmat sizga|tashakkur|рахмат|раҳмат','Arzimaydi! 😊');
+add('qalesiz|qalaysiz|qale siz|қалейсиз|ishlaringiz qalay|qandaysiz','Yaxshi, rahmat. O‘zingiz-chi?');
+add('rahmat|raxmat|rakhmat|katta rahmat|katta raxmat|rahmat katta|raxmat kattakon|rahmat senga|senga rahmat|rahmat sizga|tashakkur|рахмат|раҳмат','Arzimaydi!');
 add('nima yangilik|nma yangilik|qanday yangiliklar bor|nima yangiliklar|nma yangilikla|o‘zingda nima yangilik','Hozircha yangilik yo‘q. Sizda-chi?');
 add('sen kimsan|kimsan|san kimsan|siz kimsiz|kimsiz|isming nima|isming nma|ismingiz nima|sen botsanmi|sen botmisan|botmisan|odammisan|sen odammisan|sen bilolmisan|bilolmisan|o‘zingni tanishtir|сен кимсан','Men Bilol AI, sun’iy intellekt yordamchisiman.');
 add('bilol qayerda|bilol qani|bilol qayerda hozir','Bilolning qayerdaligini bilmayman. Men uning AI yordamchisiman.');

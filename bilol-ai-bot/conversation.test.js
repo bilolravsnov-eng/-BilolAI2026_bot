@@ -6,16 +6,16 @@ const {readFileSync}=require('node:fs');
 const examples=[
  ['Salom! Nima qilyapsiz?', ['Salom','salom!','SLM','salom bot','Salom Bilol AI','салом','Salooom 👋']],
  ['Va alaykum assalom! Yaxshimisiz?', ['Assalomu alaykum','Asalomu alaykum','Assalom alaykum','Ассалому алайкум']],
- ['Tinchlik. O‘zingizda nima gap?', ['Nima gap?','nma gap','nmagap','Nima gaplar','nma gapla','нима гап']],
+ ['Tinchlik, sizda nima gap?', ['Nima gap?','nma gap','nmagap','Nima gaplar','nma gapla','нима гап']],
  ['Xabarlarga javob beryapman. O‘zingiz-chi?', ['Nma qvosan?','nima qilyapsan','nma qvossan','nima qivossan','Nima bilan bandsan?','нима қиляпсан','nima qilyabsan']],
- ['Yaxshi, rahmat! O‘zingiz-chi?', ['Qalesan?','qalaysan','Qale san','yaxshimisan','Ishlaring qalay?','Qandaysan','Қалайсан','яхшимисан']],
- ['Arzimaydi! 😊', ['Raxmat','rahmat','Katta raxmat','Tashakkur','раҳмат','рахмат','Senga rahmat','Rahmat sizga']],
+ ['Yaxshi, rahmat. O‘zingiz-chi?', ['Qalesan?','qalaysan','Qale san','yaxshimisan','Ishlaring qalay?','Qandaysan','Қалайсан','яхшимисан']],
+ ['Arzimaydi!', ['Raxmat','rahmat','Katta raxmat','Tashakkur','раҳмат','рахмат','Senga rahmat','Rahmat sizga']],
  ['Hozircha yangilik yo‘q. Sizda-chi?', ['Nima yangilik?','nma yangilik','Qanday yangiliklar bor?','Nima yangiliklar','nma yangilikla']],
  ['Men Bilol AI, sun’iy intellekt yordamchisiman.', ['Sen kimsan?','Kimsan','San kimsan','Siz kimsiz','Isming nima?','Botmisan','Sen Bilolmisan?','Sen odammisan?','Сен кимсан','O‘zingni tanishtir']],
  ['Xayr, ko‘rishguncha!', ['Hayr','Xayr','Ko’rishguncha','Keyin gaplashamiz']],
  ['Xayrli tun! Yaxshi dam oling.', ['Hayrli tun','Yaxshi dam ol']],
  ['Xayrli tong! Kuningiz yaxshi o‘tsin.', ['Xayrli tong','hayrli tong']],
- ['Yaxshi, rahmat! O‘zingiz-chi?', ['Qalesiz','Ishlaringiz qalay?']],
+ ['Yaxshi, rahmat. O‘zingiz-chi?', ['Qalesiz','Ishlaringiz qalay?']],
  ['Salom! Yaxshiman, rahmat. O‘zingiz-chi?', ['Salom, qalesan?','Salom yaxshimisan']],
  ['Hechqisi yo‘q.', ['Uzr','Kechir']],
  ['Nima bo‘ldi? Xohlasangiz, gapirib bering.', ['Kayfiyatim yo‘q','Xafaman']]
@@ -31,7 +31,7 @@ test(inputs.size+' Uzbek chat messages',async()=>{
   }
 });
 test('context, mixed requests and separate chat keys',async()=>{
-  const messages=[user('Qalesiz'),{role:'assistant',content:'Yaxshi, rahmat! O‘zingiz-chi?'},user('O‘zingchi?')];
+  const messages=[user('Qalesiz'),{role:'assistant',content:'Yaxshi, rahmat. O‘zingiz-chi?'},user('O‘zingchi?')];
   assert.equal(await respond({messages,generate:noModel}),'Men ham yaxshiman, rahmat!');
   messages.push(user('Salom, muz nega suzadi?'));
   const answer='Muzning zichligi suvnikidan kichik.';
@@ -57,12 +57,12 @@ test('all configured Business contacts',async t=>{
 test('latest Telegram examples including respectful forms',async()=>{
   const cases=[
     ['Salom','Salom! Nima qilyapsiz?'],
-    ['Qalesiz?','Yaxshi, rahmat! O‘zingiz-chi?'],
-    ['Nima gap?','Tinchlik. O‘zingizda nima gap?'],
+    ['Qalesiz?','Yaxshi, rahmat. O‘zingiz-chi?'],
+    ['Nima gap?','Tinchlik, sizda nima gap?'],
     ['Nima qivosiz?','Xabarlarga javob beryapman. O‘zingiz-chi?'],
     ['Yaxshimisiz?','Yaxshiman, rahmat! Siz yaxshimisiz?'],
     ['Nma yangilik?','Hozircha yangilik yo‘q. Sizda-chi?'],
-    ['Raxmat','Arzimaydi! 😊'],
+    ['Raxmat','Arzimaydi!'],
     ['Hop','Mayli! 👍'],
     ['Sen kimsan?','Men Bilol AI, sun’iy intellekt yordamchisiman.']
   ];
@@ -96,7 +96,7 @@ test('greet once, follow the topic and keep history for longer questions',async(
     return 'Salom! Kasr butunning bir qismini bildiradi.';
   }),'Kasr butunning bir qismini bildiradi.');
   assert.doesNotMatch(await turn('Salom!'),/salom/i);
-  assert.equal(await turn('Salom, qalesiz?'),'Yaxshi, rahmat! O‘zingiz-chi?');
+  assert.equal(await turn('Salom, qalesiz?'),'Yaxshi, rahmat. O‘zingiz-chi?');
 });
 test('correct spelling in prose without rewriting links or code',()=>{
   const {polish}=require('./spelling');
@@ -115,9 +115,9 @@ test('correct spelling in prose without rewriting links or code',()=>{
 test('reply to the meaning of a misspelled greeting or question',async()=>{
   for(const [input,answer] of [
     ['Salam','Salom! Nima qilyapsiz?'],
-    ['Qalesiz','Yaxshi, rahmat! O‘zingiz-chi?'],
+    ['Qalesiz','Yaxshi, rahmat. O‘zingiz-chi?'],
     ['Nma qvosiz','Xabarlarga javob beryapman. O‘zingiz-chi?'],
-    ['Raxmat','Arzimaydi! 😊'],
+    ['Raxmat','Arzimaydi!'],
     ['Yahshimisiz','Yaxshiman, rahmat! Siz yaxshimisiz?']
   ]) assert.equal(await respond({messages:[user(input)],generate:noModel}),answer);
 });
@@ -126,4 +126,62 @@ test('reject model errors observed in live review',()=>{
   assert.equal(validate('Toshkent shahri O‘zbekiston imkoniyatida. Bu shahrin qo‘shimcha ismi Toshkent shahri.', 'Toshkent qaysi davlatda?'),'');
   assert.equal(validate('Siz kelsang, aytaman.', 'Qachon?'),'');
   assert.equal(validate('So‘zning ma‘nosi o‘zgardi.', 'Nima bo‘ldi?'),'So‘zning ma’nosi o‘zgardi.');
+});
+
+test('local Ollama calls use the specified model, reject missing or truncated responses',async t=>{
+  const {localChat,checkOllama}=require('./ollama');
+  const messages=[user('Test')];
+  let listed=true;
+  let payload={done:true,message:{content:' Javob. '}};
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.redirect,'error');
+    if(url==='http://localhost:11434/api/tags'){
+      return Response.json({models:listed ? [{name:'qwen2.5:3b'}] : []});
+    }
+    assert.equal(url,'http://localhost:11434/api/chat');
+    assert.equal(options.method,'POST');
+    const body=JSON.parse(options.body);
+    assert.equal(body.model,'qwen2.5:3b');
+    assert.equal(body.stream,false);
+    assert.deepEqual(body.messages,messages);
+    return Response.json(payload);
+  });
+  await checkOllama();
+  listed=false;
+  await assert.rejects(checkOllama(),/topilmadi/);
+  assert.equal(await localChat(messages),'Javob.');
+  for (const bad of [{done:false},{done_reason:'length'},{error:'failed'},{message:{}}]) {
+    payload={message:{content:'Chala'},...bad};
+    assert.equal(await localChat(messages),'');
+  }
+});
+
+test('requested four messages in one chat without Ollama',async()=>{
+  const messages=[];
+  for(const [input,expected] of [
+    ['Salom','Salom! Nima qilyapsiz?'],
+    ['Qalesiz','Yaxshi, rahmat. O‘zingiz-chi?'],
+    ['Nima gap','Tinchlik, sizda nima gap?'],
+    ['Raxmat','Arzimaydi!']
+  ]){
+    messages.push(user(input));
+    const content=await respond({messages,generate:noModel});
+    assert.equal(content,expected);
+    messages.push({role:'assistant',content});
+  }
+});
+
+test('reviewed fallback is limited to standalone questions',async()=>{
+  const {commonAnswer}=require('./common-answers');
+  assert.equal(commonAnswer('Samarqand qaysi mamlakatda?'),'Samarqand O‘zbekistonda joylashgan.');
+  assert.equal(commonAnswer('Toshkent qaysi davlatda va aholisi qancha?'),undefined);
+  assert.equal(commonAnswer('Quyosh nima degan she’rni toping'),undefined);
+  const messages=[user('Noutbukim juda sekin ishlayapti')];
+  const answer=await respond({messages,generate:async()=>''});
+  assert.match(answer,/qayta ishga tushiring/);
+});
+
+test('reject informal commands in generated advice',()=>{
+  assert.equal(validate('Buni so‘rama va menga aytma.', 'Nima qilay?'),'');
+  assert.equal(validate('Ismingizni aytishni unutmang.', 'Nima qilay?'),'Ismingizni aytishni unutmang.');
 });
